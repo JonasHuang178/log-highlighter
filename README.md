@@ -37,9 +37,16 @@ Exact keyword match (case-sensitive), colored the same way as a Log Type keyword
 but also usable as a jump target: **Ctrl+Alt+W** moves the caret to the next
 bookmark line, wrapping back to the first one at the end of the file.
 
-| Keyword | Color | Shown in panel |
-|---|---|---|
-| `Start test` | Magenta | yes |
+| Keyword | Color | Shown in panel | At line end |
+|---|---|---|---|
+| `Start test` | Magenta | yes | yes |
+
+`atLineEnd` is what keeps a keyword from matching its own supersets. With it set,
+`Start test` matches a line that ends there and ignores `Start test End`, so the
+longer line is neither colored nor a jump target. Trailing spaces and tabs are
+tolerated; anything else after the keyword fails the check. Leave the field out
+and the keyword matches anywhere in the line, which is the behavior every rule
+had before the field existed.
 
 Ctrl+Alt+W is independent of Ctrl+Alt+Q: it scans for bookmark keywords itself
 the first time you press it, so it works on a freshly opened file. Repeated
@@ -193,14 +200,25 @@ The highlighted range runs from the start of the prefix to the end of the line.
 
 ```cpp
 static const BookmarkRule BOOKMARK_RULES[] = {
-    { "Start test", MAKE_BGR(200,   0, 180), true },  // magenta — shown in panel
-    { "End test",   MAKE_BGR(  0, 180, 180), true },  // teal    ← add here
+//   keyword        textColor                showInPanel  atLineEnd
+    { "Start test", MAKE_BGR(200,   0, 180), true,        true  },  // magenta
+    { "End test",   MAKE_BGR(  0, 180, 180), true,        true  },  // teal ← add here
 };
 ```
 
-Fields are identical to `LogTypeRule` (`keyword`, `textColor`, `showInPanel`).
+Fields:
+
+| Field | Type | Description |
+|---|---|---|
+| `keyword` | `const char*` | Exact UTF-8 string to match (case-sensitive) |
+| `textColor` | `COLORREF` | Foreground color — use `MAKE_BGR(r, g, b)` |
+| `showInPanel` | `bool` | `true` = show tick mark in Overview Panel |
+| `atLineEnd` | `bool` | `true` = match only when nothing but spaces or tabs follow the keyword on that line. Defaults to `false`, so a three-value entry still compiles and still matches mid-line |
+
 Every entry here is also a **Ctrl+Alt+W** jump target — all bookmark rules share
-one navigation cycle, ordered by position in the document.
+one navigation cycle, ordered by position in the document. A line rejected by
+`atLineEnd` is not a jump target either: the highlight, the panel mark and the
+navigation stop all come from the same match list.
 
 ### Overview Panel appearance
 

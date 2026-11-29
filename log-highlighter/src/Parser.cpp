@@ -105,8 +105,30 @@ static std::vector<Match> ScanBuffer(const char*                    text,
             // AC reports a match ending at p; matchStart is p - len + 1.
             const char* matchStart = p - out.len + 1;
 
-            if (type == MatchType::LOG_TYPE || type == MatchType::BOOKMARK)
+            if (type == MatchType::LOG_TYPE)
             {
+                results.push_back({ type, ruleIndex,
+                                     static_cast<intptr_t>(matchStart - text),
+                                     static_cast<intptr_t>(out.len) });
+            }
+            else if (type == MatchType::BOOKMARK)
+            {
+                // atLineEnd rules exist so a keyword stops matching its own
+                // supersets: "Start test" should not fire on "Start test End".
+                // Trailing spaces and tabs are skipped because the difference
+                // between "Start test" and "Start test  " is invisible in the
+                // editor and means nothing to a reader.
+                if (BOOKMARK_RULES[ruleIndex].atLineEnd)
+                {
+                    const char* q = p + 1;  // first char after the keyword
+                    while (q < end && (*q == ' ' || *q == '\t'))
+                        ++q;
+                    if (q < end && *q != '\r' && *q != '\n')
+                        continue;
+                }
+
+                // `length` stays the keyword's own length — whitespace the
+                // validator skipped is accepted, not colored.
                 results.push_back({ type, ruleIndex,
                                      static_cast<intptr_t>(matchStart - text),
                                      static_cast<intptr_t>(out.len) });

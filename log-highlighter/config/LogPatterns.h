@@ -66,7 +66,8 @@ static const StepTypeRule STEP_TYPE_RULES[] = {
 // -----------------------------------------------------------------------------
 //  Bookmark Rules
 //
-//  Match      : exact string match (case-sensitive), same as LogTypeRule
+//  Match      : exact string match (case-sensitive), optionally anchored to the
+//               end of the line — see atLineEnd below
 //  Range      : the keyword itself gets the text color applied
 //  Navigation : Ctrl+Alt+W jumps to the next match, cycling through all
 //
@@ -74,16 +75,22 @@ static const StepTypeRule STEP_TYPE_RULES[] = {
 //    keyword     - target string (UTF-8)
 //    textColor   - foreground color in the editor, use MAKE_BGR(R, G, B)
 //    showInPanel - show a colored mark in the Overview Panel (true/false)
+//    atLineEnd   - true  = only count the keyword when nothing but spaces or
+//                          tabs follow it on the line, so "Start test" stops
+//                          matching "Start test End"
+//                  false = count it anywhere in the line (the default, and the
+//                          behavior of an entry written without this field)
 // -----------------------------------------------------------------------------
 struct BookmarkRule {
     const char* keyword;
     COLORREF    textColor;
     bool        showInPanel;
+    bool        atLineEnd = false;
 };
 
 static const BookmarkRule BOOKMARK_RULES[] = {
-//   keyword        textColor                  showInPanel
-    { "Start test", MAKE_BGR(200,   0, 180),   true  },  // magenta — shown in panel
+//   keyword        textColor                  showInPanel  atLineEnd
+    { "Start test", MAKE_BGR(200,   0, 180),   true,        true  },  // magenta — shown in panel
 };
 
 #endif // LOG_PATTERNS_H
