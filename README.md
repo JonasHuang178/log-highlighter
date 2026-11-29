@@ -32,11 +32,15 @@ Applies a background color from the prefix to the end of the line.
 > misses, so it only produces a duplicate highlight over the same range.
 
 The background is painted **under** the text, which also puts it on top of the
-selection background Scintilla draws first. It is therefore translucent by
-default (`bgAlpha = 140`), so selecting text on a Step line still looks selected.
-The cost is that the rendered color is a blend and comes out lighter than the RGB
-you configured. Setting `bgAlpha` to `255` gives you the exact color back and
-makes the selection invisible on those lines.
+selection background Scintilla draws first — so where it is filled, a selection
+would be invisible. The plugin therefore lifts it out of the way: the moment you
+select text on a Step line, the background is removed over exactly the selected
+range, and it comes back when the selection moves. The selection looks the same
+there as it does anywhere else in the editor, and the background renders as the
+colour you configured, fully opaque, the rest of the time.
+
+`bgAlpha` is still there if you want a translucent background for its own sake,
+but it no longer has anything to do with the selection.
 
 ### Bookmark Type — foreground color + Ctrl+Alt+W navigation
 
@@ -193,7 +197,7 @@ Fields:
 | `prefix` | `const char*` | Literal text before the digit sequence, e.g. `"Step"` |
 | `bgColor` | `COLORREF` | Background color — use `MAKE_BGR(r, g, b)` |
 | `showInPanel` | `bool` | `true` = show tick mark in Overview Panel |
-| `bgAlpha` | `int` | Background opacity, 0–255. Defaults to `140`, which keeps the selection visible. `255` renders `bgColor` exactly and hides the selection on those lines |
+| `bgAlpha` | `int` | Background opacity, 0–255. Defaults to `255`, which renders `bgColor` exactly. Lower values blend with what is behind and come out lighter. Does not affect selection visibility |
 
 Match rule: `<prefix>` + one or more digits + (space or end-of-line).
 The highlighted range runs from the start of the prefix to the end of the line.
@@ -312,6 +316,25 @@ log-highlighter/
   triggered by a notification. Editing leaves `matches` alone so the panel still
   restores something on tab switch — the same trade the editor's own indicators
   make — while the bookmark cache is dropped.
+
+- **Selection lift** (`Plugin.cpp`, `log-highlighter.cpp`): Scintilla paints the
+  selection background with the line's text background, then draws `under`
+  indicators over it, so an opaque Step background hides the selection
+  completely. `SyncSelectionMask` runs on `SCN_UPDATEUI`, compares
+  `SCI_GETSELECTIONSTART` / `SCI_GETSELECTIONEND` against the range recorded in
+  `BufferState.selMaskStart` / `selMaskEnd`, and on a change refills the old
+  range from the match list (`RefillStepRange`) before clearing the new one
+  (`ClearStepRange`). Only Step indicators are touched — Log Type and Bookmark
+  use `INDIC_TEXTFORE` and never covered anything. The comparison is what keeps
+  it cheap: `SCN_UPDATEUI` also fires on scrolling and caret movement, and those
+  leave the extent unchanged, so they return immediately. Both helpers mask out
+  `SC_MOD_CHANGEINDICATOR` the same way `ApplyHighlights` does. Only the main
+  selection's extent is tracked, as one span, so a rectangular or multi-caret
+  selection lifts the background across its gaps too. The recorded range is
+  reset — without refilling — in three places: `MarkAllBuffersStale`, where an
+  edit has shifted every offset after it; and the Parse Log success and
+  cancelled paths, where `ApplyHighlights` or `ClearAllHighlights` has already
+  put every background into a known state.
 
 - **Overview Panel** (`OverviewPanel.cpp`): Implemented via Win32 window
   subclassing of the Scintilla HWND (`WM_NCCALCSIZE` / `WM_NCPAINT`).

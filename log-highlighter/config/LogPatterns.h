@@ -50,23 +50,22 @@ static const LogTypeRule LOG_TYPE_RULES[] = {
 //    prefix      - literal text before the digit sequence (UTF-8), e.g. "Step"
 //    bgColor     - background color in the editor, use MAKE_BGR(R, G, B)
 //    showInPanel - show a colored mark in the Overview Panel (true/false)
-//    bgAlpha     - how opaque that background is, 0-255. The background is
-//                  painted under the text and therefore on top of the
-//                  selection, so anything below 255 is what lets a selection
-//                  on these lines stay visible. 255 renders bgColor exactly
-//                  and makes the selection invisible; lower values blend with
-//                  whatever is behind, so the color looks lighter.
+//    bgAlpha     - how opaque that background is, 0-255. 255 renders bgColor
+//                  exactly; lower values blend with whatever is behind, so the
+//                  color comes out lighter. The selection stays visible at any
+//                  value, because the plugin lifts the background out from
+//                  under the selected text instead of relying on blending.
 // -----------------------------------------------------------------------------
 struct StepTypeRule {
     const char* prefix;
     COLORREF    bgColor;
     bool        showInPanel;
-    int         bgAlpha = 140;
+    int         bgAlpha = 255;
 };
 
 static const StepTypeRule STEP_TYPE_RULES[] = {
 //   prefix   bgColor                  showInPanel  bgAlpha
-    { "Step",  MAKE_BGR(180, 230, 180), false,       140 },  // light green background
+    { "Step",  MAKE_BGR(180, 230, 180), false,       255 },  // light green background
 };
 
 

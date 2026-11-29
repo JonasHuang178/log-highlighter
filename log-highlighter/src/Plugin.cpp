@@ -98,9 +98,55 @@ static int MarkAllBuffersStale()
             entry.second.stale = true;
             ++transitioned;
         }
+
+        // The edit moved every byte offset after it, so the range recorded as
+        // lifted no longer describes anything. Forget it rather than refilling
+        // at offsets that have shifted — the indicators still on screen are
+        // just as stale, and the next Parse Log rewrites all of them.
+        entry.second.selMaskStart = -1;
+        entry.second.selMaskEnd   = -1;
     }
 
     return transitioned;
+}
+
+// Lifts the Step backgrounds out from under the current selection, and puts
+// back the ones lifted for the previous selection.
+//
+// A Step background is an indicator drawn under the text, so it covers the
+// selection background Scintilla paints before it. Making the background
+// translucent only dilutes the problem — the selection still has to compete
+// with a colour on top of it. Removing the indicator where the selection is
+// means the selection renders exactly as it does anywhere else in the editor.
+//
+// Called from SCN_UPDATEUI, which also fires on scrolling and caret movement,
+// so the range is compared first and an unchanged selection does nothing. Only
+// the main selection is tracked: a rectangular or multi-caret selection is
+// treated as the single span it covers, which lifts the background in the gaps
+// too. That is a worse look than it could be, and still better than a
+// selection nobody can see.
+static void SyncSelectionMask(HWND hSci)
+{
+    BufferState& buf = CurrentBuffer();
+    if (!buf.highlightActive || buf.matches.empty()) return;
+
+    intptr_t selStart = static_cast<intptr_t>(
+        ::SendMessage(hSci, SCI_GETSELECTIONSTART, 0, 0));
+    intptr_t selEnd = static_cast<intptr_t>(
+        ::SendMessage(hSci, SCI_GETSELECTIONEND, 0, 0));
+
+    if (selEnd <= selStart) { selStart = -1; selEnd = -1; }   // caret only
+
+    if (selStart == buf.selMaskStart && selEnd == buf.selMaskEnd) return;
+
+    if (buf.selMaskStart >= 0)
+        RefillStepRange(hSci, buf.matches, buf.selMaskStart, buf.selMaskEnd);
+
+    buf.selMaskStart = selStart;
+    buf.selMaskEnd   = selEnd;
+
+    if (selStart >= 0)
+        ClearStepRange(hSci, selStart, selEnd - selStart);
 }
 
 // Collects the 0-based lines carrying a BOOKMARK match, in document order.
@@ -216,6 +262,8 @@ static void ParseLog()
         if (g_overviewPanel.IsInitialized())
             g_overviewPanel.Update(hSci, {});
         buf.highlightActive = false;
+        buf.selMaskStart    = -1;
+        buf.selMaskEnd      = -1;
         return;
     }
 
@@ -226,6 +274,11 @@ static void ParseLog()
     ClearAllHighlights(hSci);
     ApplyHighlights(hSci, buf.matches);
     buf.highlightActive = true;
+
+    // Every Step background was just refilled, so nothing is lifted any more.
+    // The next SCN_UPDATEUI lifts it again under whatever is selected now.
+    buf.selMaskStart = -1;
+    buf.selMaskEnd   = -1;
 
     // Free side effect: this scan already visited every BOOKMARK hit, so fill
     // the navigation cache too. This creates no dependency in either direction —
@@ -430,9 +483,16 @@ __declspec(dllexport) void beNotified(SCNotification* notification)
     switch (code)
     {
     case SCN_UPDATEUI:
+    {
         // Triggered on scroll, selection change, etc. — refresh viewport indicator box.
         g_overviewPanel.UpdateViewport();
+
+        // Keep the selection visible on Step lines. This is indicator work, not
+        // a scan: nothing is parsed and no cache is filled here.
+        HWND hSci = GetCurrentScintilla();
+        if (hSci) SyncSelectionMask(hSci);
         break;
+    }
 
     case SCN_MODIFIED:
         // The document changed, so every cached byte offset for this buffer is

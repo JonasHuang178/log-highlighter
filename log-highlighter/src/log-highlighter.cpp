@@ -144,3 +144,52 @@ void ApplyHighlights(HWND hSci,
     ::RedrawWindow(hSci, nullptr, nullptr,
                    RDW_INVALIDATE | RDW_UPDATENOW | RDW_ERASE);
 }
+
+// ---------------------------------------------------------------------------
+void ClearStepRange(HWND hSci, intptr_t start, intptr_t len)
+{
+    if (len <= 0) return;
+
+    const LRESULT origMask = Sci(hSci, SCI_GETMODEVENTMASK, 0, 0);
+    Sci(hSci, SCI_SETMODEVENTMASK, origMask & ~SC_MOD_CHANGEINDICATOR, 0);
+
+    for (int i = 0; i < STEP_RULE_COUNT; ++i)
+    {
+        Sci(hSci, SCI_SETINDICATORCURRENT, INDIC_STEP_BASE + i);
+        Sci(hSci, SCI_INDICATORCLEARRANGE,
+            static_cast<WPARAM>(start), static_cast<LPARAM>(len));
+    }
+
+    Sci(hSci, SCI_SETMODEVENTMASK, origMask, 0);
+}
+
+// ---------------------------------------------------------------------------
+void RefillStepRange(HWND                      hSci,
+                     const std::vector<Match>& matches,
+                     intptr_t                  start,
+                     intptr_t                  end)
+{
+    if (end <= start || matches.empty()) return;
+
+    const LRESULT origMask = Sci(hSci, SCI_GETMODEVENTMASK, 0, 0);
+    Sci(hSci, SCI_SETMODEVENTMASK, origMask & ~SC_MOD_CHANGEINDICATOR, 0);
+
+    // `matches` is ordered by byteOffset ascending (ScanBuffer scans left to
+    // right), so the walk can stop as soon as it passes `end`. The skip at the
+    // front stays a linear compare rather than a binary search: a Step match
+    // can start before `start` and reach into the range, and the number of
+    // matches that do is not bounded by anything cheap to compute.
+    for (const auto& m : matches)
+    {
+        if (m.byteOffset >= end) break;
+        if (m.type != MatchType::STEP_TYPE) continue;
+        if (m.byteOffset + m.length <= start) continue;
+
+        Sci(hSci, SCI_SETINDICATORCURRENT, INDIC_STEP_BASE + m.ruleIndex);
+        Sci(hSci, SCI_INDICATORFILLRANGE,
+            static_cast<WPARAM>(m.byteOffset),
+            static_cast<LPARAM>(m.length));
+    }
+
+    Sci(hSci, SCI_SETMODEVENTMASK, origMask, 0);
+}

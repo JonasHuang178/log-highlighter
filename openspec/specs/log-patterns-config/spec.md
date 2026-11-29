@@ -39,29 +39,27 @@ The highlighted range runs from the first character of the prefix to the last ch
 
 Invalid: `Step ` (no digits), `Stepname` (letter after prefix), `Step1init` (non-space/EOL after digits).
 
-`bgAlpha` SHALL default to 140 and SHALL be clamped to 0–255 before it reaches
-Scintilla. A value below 255 SHALL leave the selection background visible
-through the step background, because the step indicator is drawn under the text
-and therefore on top of the selection. A value of 255 SHALL render the
-configured color exactly and SHALL hide the selection on those lines.
+`bgAlpha` SHALL default to 255 and SHALL be clamped to 0–255 before it reaches
+Scintilla. At 255 the background SHALL render as the configured color with no
+blending. `bgAlpha` SHALL NOT affect whether a selection is visible on these
+lines: the background is removed over the selected range instead, as the
+`per-buffer-state` capability requires.
 
 #### Scenario: Step not matched on non-digit suffix
 - **WHEN** the text is `Step1init`
 - **THEN** no STEP_TYPE match is recorded
 
-#### Scenario: Selection visible on a step line
-- **WHEN** a rule uses the default `bgAlpha`
-- **AND** the user selects text on a line carrying that rule's background
-- **THEN** the selected text renders differently from the unselected text on that line
-
-#### Scenario: Opaque background requested
-- **WHEN** a rule sets `bgAlpha` to 255
-- **THEN** the background renders as the configured color with no blending
-- **AND** a selection on that line is not visible
-
-#### Scenario: Field omitted
+#### Scenario: Default opacity
 - **WHEN** an entry in `STEP_TYPE_RULES[]` supplies only `prefix`, `bgColor` and `showInPanel`
-- **THEN** `bgAlpha` is 140
+- **THEN** `bgAlpha` is 255 and the background renders as the configured color
+
+#### Scenario: Translucent background requested
+- **WHEN** a rule sets `bgAlpha` to a value below 255
+- **THEN** the background is blended with what is behind it and renders lighter
+
+#### Scenario: Selection visible at any opacity
+- **WHEN** the user selects text on a line carrying a Step background
+- **THEN** the selection is visible whatever `bgAlpha` the rule uses
 
 #### Scenario: Text remains readable
 - **WHEN** any `bgAlpha` value is configured
