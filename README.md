@@ -31,6 +31,13 @@ Applies a background color from the prefix to the end of the line.
 > alongside `Step`, say. The longer one can never match anything the shorter one
 > misses, so it only produces a duplicate highlight over the same range.
 
+The background is painted **under** the text, which also puts it on top of the
+selection background Scintilla draws first. It is therefore translucent by
+default (`bgAlpha = 140`), so selecting text on a Step line still looks selected.
+The cost is that the rendered color is a blend and comes out lighter than the RGB
+you configured. Setting `bgAlpha` to `255` gives you the exact color back and
+makes the selection invisible on those lines.
+
 ### Bookmark Type — foreground color + Ctrl+Alt+W navigation
 
 Exact keyword match (case-sensitive), colored the same way as a Log Type keyword,
@@ -173,8 +180,9 @@ Fields:
 
 ```cpp
 static const StepTypeRule STEP_TYPE_RULES[] = {
-    { "Step",   MAKE_BGR(180, 230, 180), false },  // light green
-    { "Phase",  MAKE_BGR(180, 210, 255), false },  // light blue  ← add here
+//   prefix     bgColor                  showInPanel  bgAlpha
+    { "Step",   MAKE_BGR(180, 230, 180), false,       140 },  // light green
+    { "Phase",  MAKE_BGR(180, 210, 255), false,       140 },  // light blue ← add here
 };
 ```
 
@@ -185,6 +193,7 @@ Fields:
 | `prefix` | `const char*` | Literal text before the digit sequence, e.g. `"Step"` |
 | `bgColor` | `COLORREF` | Background color — use `MAKE_BGR(r, g, b)` |
 | `showInPanel` | `bool` | `true` = show tick mark in Overview Panel |
+| `bgAlpha` | `int` | Background opacity, 0–255. Defaults to `140`, which keeps the selection visible. `255` renders `bgColor` exactly and hides the selection on those lines |
 
 Match rule: `<prefix>` + one or more digits + (space or end-of-line).
 The highlighted range runs from the start of the prefix to the end of the line.
