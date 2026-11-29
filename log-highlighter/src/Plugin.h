@@ -27,6 +27,11 @@ struct BufferState
     std::vector<int>   bookmarkLines;
     bool               bookmarksCached = false;
 
+    // Byte range where Step backgrounds are currently lifted so that the
+    // selection underneath stays visible. -1 means nothing is lifted.
+    intptr_t           selMaskStart = -1;
+    intptr_t           selMaskEnd   = -1;
+
     // Set by SCN_MODIFIED on text insert/delete.
     bool               stale = false;
 };

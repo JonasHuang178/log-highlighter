@@ -48,7 +48,9 @@ struct Sci_TextRange {
 #define SCI_SETFIRSTVISIBLELINE     2613  // wParam=line → scroll so this line is first visible
 #define SCI_LINESCROLL              2300  // wParam=columns, lParam=lines → scroll relative amount
 #define SCI_SETSELECTIONSTART       2142  // wParam=pos → set anchor (does not scroll)
-#define SCI_SETSELECTIONEND         2143  // wParam=pos → set caret  (does not scroll)
+#define SCI_GETSELECTIONSTART       2143  // → byte offset where the selection starts
+#define SCI_SETSELECTIONEND         2144  // wParam=pos → set caret  (does not scroll)
+#define SCI_GETSELECTIONEND         2145  // → byte offset where the selection ends
 #define SCI_SETEMPTYSELECTION       2556  // wParam=pos → set anchor=caret=pos, no selection, no scroll
 
 // ---------------------------------------------------------------------------

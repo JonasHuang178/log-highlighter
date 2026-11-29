@@ -49,15 +49,29 @@ void InitStyles(HWND hSci)
     }
 
     // Step Type: INDIC_FULLBOXBLOCK - fills the background behind the text
+    //
     //   SCI_INDICSETUNDER(TRUE) -> render below the text so text remains visible
-    //   SCI_INDICSETALPHA(255)  -> fully opaque
+    //   SCI_INDICSETALPHA(rule) -> per-rule opacity, see below
+    //
+    // Scintilla paints a line as: text background (which is where the
+    // selection background goes) -> `under` indicators -> the text ->
+    // non-`under` indicators. An opaque `under` indicator therefore lands on
+    // top of the selection and replaces it, which is why these rules are
+    // translucent by default: the user has to be able to see what they
+    // selected. A rule that sets bgAlpha to 255 gets its exact color back and
+    // gives up the selection on those lines.
     for (int i = 0; i < STEP_RULE_COUNT; ++i)
     {
         const int idx = INDIC_STEP_BASE + i;
+
+        int alpha = STEP_TYPE_RULES[i].bgAlpha;
+        if (alpha < 0)   alpha = 0;
+        if (alpha > 255) alpha = 255;
+
         Sci(hSci, SCI_INDICSETSTYLE, idx, INDIC_FULLBOXBLOCK);
         Sci(hSci, SCI_INDICSETFORE,  idx,
             static_cast<LPARAM>(STEP_TYPE_RULES[i].bgColor));
-        Sci(hSci, SCI_INDICSETALPHA, idx, 255);   // fully opaque
+        Sci(hSci, SCI_INDICSETALPHA, idx, alpha);
         Sci(hSci, SCI_INDICSETUNDER, idx, TRUE);  // render under text layer
     }
 
@@ -129,4 +143,53 @@ void ApplyHighlights(HWND hSci,
 
     ::RedrawWindow(hSci, nullptr, nullptr,
                    RDW_INVALIDATE | RDW_UPDATENOW | RDW_ERASE);
+}
+
+// ---------------------------------------------------------------------------
+void ClearStepRange(HWND hSci, intptr_t start, intptr_t len)
+{
+    if (len <= 0) return;
+
+    const LRESULT origMask = Sci(hSci, SCI_GETMODEVENTMASK, 0, 0);
+    Sci(hSci, SCI_SETMODEVENTMASK, origMask & ~SC_MOD_CHANGEINDICATOR, 0);
+
+    for (int i = 0; i < STEP_RULE_COUNT; ++i)
+    {
+        Sci(hSci, SCI_SETINDICATORCURRENT, INDIC_STEP_BASE + i);
+        Sci(hSci, SCI_INDICATORCLEARRANGE,
+            static_cast<WPARAM>(start), static_cast<LPARAM>(len));
+    }
+
+    Sci(hSci, SCI_SETMODEVENTMASK, origMask, 0);
+}
+
+// ---------------------------------------------------------------------------
+void RefillStepRange(HWND                      hSci,
+                     const std::vector<Match>& matches,
+                     intptr_t                  start,
+                     intptr_t                  end)
+{
+    if (end <= start || matches.empty()) return;
+
+    const LRESULT origMask = Sci(hSci, SCI_GETMODEVENTMASK, 0, 0);
+    Sci(hSci, SCI_SETMODEVENTMASK, origMask & ~SC_MOD_CHANGEINDICATOR, 0);
+
+    // `matches` is ordered by byteOffset ascending (ScanBuffer scans left to
+    // right), so the walk can stop as soon as it passes `end`. The skip at the
+    // front stays a linear compare rather than a binary search: a Step match
+    // can start before `start` and reach into the range, and the number of
+    // matches that do is not bounded by anything cheap to compute.
+    for (const auto& m : matches)
+    {
+        if (m.byteOffset >= end) break;
+        if (m.type != MatchType::STEP_TYPE) continue;
+        if (m.byteOffset + m.length <= start) continue;
+
+        Sci(hSci, SCI_SETINDICATORCURRENT, INDIC_STEP_BASE + m.ruleIndex);
+        Sci(hSci, SCI_INDICATORFILLRANGE,
+            static_cast<WPARAM>(m.byteOffset),
+            static_cast<LPARAM>(m.length));
+    }
+
+    Sci(hSci, SCI_SETMODEVENTMASK, origMask, 0);
 }
