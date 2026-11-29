@@ -1,7 +1,5 @@
 #include "Plugin.h"
 #include "Parser.h"
-#include "Report.h"
-#include "DebugConsole.h"
 #include "log-highlighter.h"
 #include "OverviewPanel.h"
 #include "ProgressDialog.h"
@@ -11,7 +9,6 @@
 #include <tchar.h>
 #include <vector>
 #include <unordered_map>
-#include <utility>
 #include <chrono>
 
 // ---------------------------------------------------------------------------
@@ -19,11 +16,14 @@
 // ---------------------------------------------------------------------------
 NppData g_nppData = {};
 
-// Menu layout: Parse Log, Next Bookmark, one entry per registered report, About.
-// Sized at runtime because the report table lives in config/CustomReports.h,
-// which only Report.cpp is allowed to include.
-static std::vector<FuncItem>    g_funcItems;
-static std::vector<ShortcutKey> g_shortcutKeys;
+// Menu layout: Parse Log, Next Bookmark, About.
+//
+// Notepad++ holds the _pShKey pointers it is handed, so these arrays must be
+// sized once and never reallocated. A fixed extent is what guarantees that.
+static constexpr int kMenuItemCount = 3;
+
+static FuncItem    g_funcItems[kMenuItemCount]    = {};
+static ShortcutKey g_shortcutKeys[kMenuItemCount] = {};
 
 // The overview panel (right-side docked minimap)
 static OverviewPanel g_overviewPanel;
@@ -31,8 +31,7 @@ static OverviewPanel g_overviewPanel;
 // Per-buffer scan caches. Key = NPP buffer ID (NPPM_GETCURRENTBUFFERID).
 // Scintilla indicators are stored per-buffer by NPP already; this tracks the
 // in-memory results for each open buffer so the Overview Panel can be restored
-// on tab switch, and so bookmark navigation and reports do not rescan on every
-// keypress. BufferState itself is declared in Plugin.h — Report.cpp shares it.
+// on tab switch, and so bookmark navigation does not rescan on every keypress.
 static std::unordered_map<LRESULT, BufferState> g_bufferStates;
 
 // ---------------------------------------------------------------------------
@@ -58,7 +57,8 @@ BufferState& CurrentBuffer()
     return g_bufferStates[id];
 }
 
-// Drops the caches whose correctness depends on byte offsets staying valid.
+// Drops the bookmark cache, whose correctness depends on byte offsets staying
+// valid.
 //
 // `matches` and `highlightActive` are left alone on purpose: Parse Log always
 // rescans, and keeping them means the Overview Panel still restores marks on
@@ -71,9 +71,6 @@ void InvalidateIfStale(BufferState& buf)
 
     buf.bookmarkLines.clear();
     buf.bookmarksCached = false;
-
-    buf.reportText.clear();
-    buf.reportIndex = -1;
 
     buf.stale = false;
 }
@@ -365,26 +362,6 @@ static void ShowAbout()
 }
 
 // ---------------------------------------------------------------------------
-// Command dispatch for custom reports
-//
-// A Notepad++ command callback takes no arguments, so every report needs its
-// own distinct function pointer. These thunks are generated at compile time.
-// The cap limits only how many reports can be registered, not how they are
-// written; raise it here if CUSTOM_REPORTS[] ever outgrows it.
-// ---------------------------------------------------------------------------
-static constexpr int kMaxReports = 16;
-
-template <int N>
-static void ReportThunk() { RunCustomReport(N); }
-
-template <int... Is>
-static void FillReportThunks(PFUNCPLUGINCMD*                 out,
-                             std::integer_sequence<int, Is...>)
-{
-    ((out[Is] = &ReportThunk<Is>), ...);
-}
-
-// ---------------------------------------------------------------------------
 // Notepad++ Plugin API exports
 // ---------------------------------------------------------------------------
 extern "C" {
@@ -401,19 +378,6 @@ __declspec(dllexport) const TCHAR* getName()
 
 __declspec(dllexport) FuncItem* getFuncsArray(int* nbF)
 {
-    static PFUNCPLUGINCMD thunks[kMaxReports] = {};
-    FillReportThunks(thunks, std::make_integer_sequence<int, kMaxReports>{});
-
-    int reportCount = CustomReportCount();
-    if (reportCount > kMaxReports) reportCount = kMaxReports;
-
-    const int total = 2 + reportCount + 1;   // Parse Log, Next Bookmark, ..., About
-
-    // Sized once, before any _pShKey pointer is taken — a later reallocation
-    // would dangle every shortcut Notepad++ is holding.
-    g_funcItems.assign(static_cast<size_t>(total), FuncItem{});
-    g_shortcutKeys.assign(static_cast<size_t>(total), ShortcutKey{});
-
     const auto bindShortcut = [](int slot, UCHAR key)
     {
         g_shortcutKeys[slot]._isCtrl  = true;
@@ -441,22 +405,6 @@ __declspec(dllexport) FuncItem* getFuncsArray(int* nbF)
     bindShortcut(i, 'W');
     ++i;
 
-    // --- One entry per report registered in config/CustomReports.h ---
-    for (int r = 0; r < reportCount; ++r, ++i)
-    {
-        _tcsncpy_s(g_funcItems[i]._itemName, MENU_ITEM_MAX_LENGTH,
-                   CustomReportTitle(r), _TRUNCATE);
-        g_funcItems[i]._pFunc      = thunks[r];
-        g_funcItems[i]._cmdID      = 0;
-        g_funcItems[i]._init2Check = false;
-
-        const char shortcut = CustomReportShortcut(r);
-        if (shortcut)
-            bindShortcut(i, static_cast<UCHAR>(shortcut));
-        else
-            g_funcItems[i]._pShKey = nullptr;   // assignable via Shortcut Mapper
-    }
-
     // --- About ---
     _tcscpy_s(g_funcItems[i]._itemName, TEXT("About"));
     g_funcItems[i]._pFunc      = ShowAbout;
@@ -464,8 +412,8 @@ __declspec(dllexport) FuncItem* getFuncsArray(int* nbF)
     g_funcItems[i]._init2Check = false;
     g_funcItems[i]._pShKey     = nullptr;  // no shortcut key
 
-    *nbF = total;
-    return g_funcItems.data();
+    *nbF = kMenuItemCount;
+    return g_funcItems;
 }
 
 __declspec(dllexport) void setInfo(NppData notepadPlusData)
@@ -488,43 +436,12 @@ __declspec(dllexport) void beNotified(SCNotification* notification)
 
     case SCN_MODIFIED:
         // The document changed, so every cached byte offset for this buffer is
-        // now suspect. Flag it and nothing else — no parse, no scan, no report
-        // is ever started from a notification.
+        // now suspect. Flag it and nothing else — no parse and no scan is ever
+        // started from a notification.
         if (notification->modificationType &
             (SC_MOD_INSERTTEXT | SC_MOD_DELETETEXT))
         {
-            const int marked = MarkAllBuffersStale();
-
-            // Log the transition only. SCN_MODIFIED fires on every keystroke;
-            // once everything is already stale there is nothing new to say, so
-            // continued typing stays silent until something rescans.
-            if (marked > 0 && ReportDebugEnabled())
-            {
-                wchar_t path[MAX_PATH * 2] = { 0 };
-                ::SendMessage(g_nppData._nppHandle, NPPM_GETFULLCURRENTPATH,
-                              static_cast<WPARAM>(MAX_PATH * 2 - 1),
-                              reinterpret_cast<LPARAM>(path));
-                path[MAX_PATH * 2 - 1] = L'\0';
-
-                const wchar_t* name = ::wcsrchr(path, L'\\');
-                name = name ? name + 1 : path;
-
-                wchar_t line[MAX_PATH + 96];
-                ::swprintf_s(line,
-                             L"SCN_MODIFIED  %s  -> %d buffer(s) marked stale",
-                             *name ? name : L"(untitled)", marked);
-                ReportEngineLogW(line);
-            }
-        }
-        break;
-
-    case NPPN_READY:
-        // Earliest point at which Notepad++ is fully initialised. The console
-        // must not be allocated from DllMain, which runs under the loader lock.
-        if (ReportDebugEnabled())
-        {
-            OpenDebugConsole();
-            ReportEngineLog("debug console ready (REPORT_DEBUG_MODE is on)");
+            MarkAllBuffersStale();
         }
         break;
 

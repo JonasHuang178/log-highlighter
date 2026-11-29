@@ -70,24 +70,28 @@ Parsing SHALL only occur when the user explicitly invokes Parse Log (Ctrl+Alt+Q 
 
 ### Requirement: Per-buffer scan caches
 `BufferState` SHALL hold, in addition to the existing match list, a bookmark line cache used by
-Next Bookmark and a rendered report cache used by Custom Report commands.
+Next Bookmark.
 
 #### Scenario: Independent population
-- **WHEN** any one of Parse Log, Next Bookmark or Custom Report runs
+- **WHEN** either Parse Log or Next Bookmark runs
 - **THEN** only the cache belonging to that command is required to be populated for it to succeed
+
+#### Scenario: No report cache
+- **WHEN** `BufferState` is inspected
+- **THEN** it holds no rendered report text and no report index
 
 ---
 
 ### Requirement: Stale flag driven by document modification
 `BufferState` SHALL carry a `stale` flag. The plugin SHALL handle `SCN_MODIFIED` for
 `SC_MOD_INSERTTEXT` and `SC_MOD_DELETETEXT` and set `stale` on **every tracked buffer**, not only
-the active one. Handling this notification SHALL NOT trigger any scan, parse, highlight or
-report, and SHALL NOT create state entries for buffers that have none.
+the active one. Handling this notification SHALL NOT trigger any scan, parse or highlight, and
+SHALL NOT create state entries for buffers that have none.
 
 #### Scenario: User types in the document
 - **WHEN** text is inserted or deleted in a buffer
 - **THEN** every tracked buffer's `stale` flag is set
-- **AND** no parse, scan or report is started
+- **AND** no parse or scan is started
 
 #### Scenario: Modification reaches a buffer that is not active
 - **WHEN** a document is modified without being the active buffer, as with Replace All in All
@@ -107,15 +111,10 @@ report, and SHALL NOT create state entries for buffers that have none.
 ---
 
 ### Requirement: Stale invalidates every cached scan
-When `stale` is set, the bookmark line cache and the report cache SHALL be treated as invalid.
-The next invocation of a command SHALL rescan before using its cache, and SHALL clear `stale` for
-that buffer once its cache is repopulated. Clearing SHALL apply only to the buffer being used, so
-that other buffers remain invalidated until they are next used.
-
-#### Scenario: Report after an edit
-- **WHEN** the document is edited after a report was displayed
-- **AND** the user invokes the same report again
-- **THEN** the document is rescanned and the report describes the current content
+When `stale` is set, the bookmark line cache SHALL be treated as invalid. The next invocation of
+a command SHALL rescan before using its cache, and SHALL clear `stale` for that buffer once its
+cache is repopulated. Clearing SHALL apply only to the buffer being used, so that other buffers
+remain invalidated until they are next used.
 
 #### Scenario: Navigation after an edit
 - **WHEN** the document is edited after Next Bookmark has cached bookmark lines

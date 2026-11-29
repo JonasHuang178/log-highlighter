@@ -86,9 +86,6 @@
     <ClCompile Include="src\log-highlighter.cpp" />
     <ClCompile Include="src\OverviewPanel.cpp" />
     <ClCompile Include="src\ProgressDialog.cpp" />
-    <ClCompile Include="src\Report.cpp" />
-    <ClCompile Include="src\ReportDialog.cpp" />
-    <ClCompile Include="src\DebugConsole.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="external\PluginInterface.h" />
@@ -103,11 +100,6 @@
     <ClInclude Include="src\OverviewPanel.h" />
     <ClInclude Include="src\ProgressDialog.h" />
     <ClInclude Include="src\AhoCorasick.h" />
-    <ClInclude Include="src\ReportApi.h" />
-    <ClInclude Include="src\Report.h" />
-    <ClInclude Include="src\ReportDialog.h" />
-    <ClInclude Include="src\DebugConsole.h" />
-    <ClInclude Include="config\CustomReports.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets" />

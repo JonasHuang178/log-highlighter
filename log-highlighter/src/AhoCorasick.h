@@ -10,8 +10,9 @@
 //  added. Patterns are identified by an integer index chosen by the caller;
 //  this file has no knowledge of what a pattern means.
 //
-//  Deliberately free of <windows.h> and Scintilla so it can be included from
-//  ReportApi.h, which must stay clear of platform types.
+//  Deliberately free of <windows.h> and Scintilla: the automaton is a pure
+//  string-matching component, and keeping platform types out of it is what
+//  lets Parser.cpp own every Scintilla call in one place.
 //
 //  Usage:
 //      AhoCorasick ac;
