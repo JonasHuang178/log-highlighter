@@ -2,8 +2,8 @@
 
 Finding every configured keyword in the document in a single pass, at a cost
 that does not grow with the number of keywords. Separate from the rule
-configuration because it defines *how* matches are found, and it is reused by
-both highlighting and the report framework.
+configuration because it defines *how* matches are found, independently of what
+counts as a match.
 ## Requirements
 ### Requirement: Aho-Corasick single-pass scanner
 `Parser.cpp` SHALL build a single Aho-Corasick automaton from all rules in `LogPatterns.h` at first use (lazy static init). The automaton is built once per process lifetime.
